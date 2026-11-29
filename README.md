@@ -1,5 +1,7 @@
 # CAN FD for QNX 8.0 in QEMU
 
+QNX OS 8.0 | target: x86_64 in QEMU 6.2, board `ctucan_pci` (aarch64le compiles and links, not run) | toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64`
+
 [![Host checks](https://github.com/NikhilGogu/qnx-ctucanfd/actions/workflows/checks.yml/badge.svg)](https://github.com/NikhilGogu/qnx-ctucanfd/actions/workflows/checks.yml)
 
 Test a QNX CAN FD program without a CAN board. `dev-can-ctucanfd` is a native QNX 8.0 driver for the CTU CAN FD controller that QEMU emulates as the PCI board `ctucan_pci`. It is built on the QNX CAN DDK (`libcan`) and gives QNX programs the usual libcan devices, `/dev/can1/rx0` and `/dev/can1/tx1`, with 64-byte CAN FD payloads. QEMU bridges the virtual CAN bus to SocketCAN on the Linux host, so `candump` and `cansend` there see and send the frames.
@@ -14,9 +16,9 @@ It needs a Linux host with KVM, QEMU with `ctucan_pci` (tested with 6.2), the vc
 QTARGET=scripts/qtarget-lite.sh scripts/test-suite.sh tc vcan0
 ```
 
-[Demo video](https://youtu.be/cFywX90Fi-M) | [Codelab: Test CAN FD software on QNX 8.0 in QEMU, no CAN board needed](https://nikhil-qnx-codelabs.pages.dev/qnx-canfd-qemu/) | [Codelab PR #80, submitted to qnx/codelabs for review](https://github.com/qnx/codelabs/pull/80) | [Driver test record](docs/TESTS.md) | [Design](docs/DESIGN.md) | [Recorded run](docs/test-results.txt)
+Demo video: [CAN FD for QNX 8.0 in QEMU: test car software with no CAN board](https://youtu.be/bKXuAaBm30w) | [Codelab: Test CAN FD software on QNX 8.0 in QEMU, no CAN board needed](https://nikhil-qnx-codelabs.pages.dev/qnx-canfd-qemu/) | [Codelab PR #80, submitted to qnx/codelabs for review](https://github.com/qnx/codelabs/pull/80) | [Driver test record](docs/TESTS.md) | [Design](docs/DESIGN.md) | [Archived run of the older 41-test suite](docs/test-results.txt)
 
-Status (v0.2.0): tested in QEMU 6.2 with QNX SDP 8.0 on x86_64, also with two QNX nodes on one virtual CAN bus. The suite has 43 tests, and a full run also prints a PASS line for the gate test, so a clean run shows 44 PASS lines. On QNX 8.0 a full run passed in 13 of 13 runs across three driver versions, with every test and the gate test passing each time ([docs/TESTS.md](docs/TESTS.md), grouped by driver commit). Earlier records are history: the recorded run at commit c9c7745 ([docs/test-results.txt](docs/test-results.txt)) passed 41 of 41 tests when the suite had 41, and five runs on commit 3dfda81 passed 43 of 43 in four. Two host tests, one for sleeps in libcan's callbacks and one for frames lost to a restart, fail on the earlier driver (commit 30fff05) and pass on this code. The driver compiles and links for aarch64le. It has not run on ARM or on CTU CAN FD silicon.
+Status (v0.2.0): tested in QEMU 6.2 with QNX SDP 8.0 on x86_64, also with two QNX nodes on one virtual CAN bus. The suite has 43 tests, and a full run also prints a PASS line for the gate test, so a clean run shows 44 PASS lines. On QNX 8.0 a full run passed in 13 of 13 runs across three driver versions, with every test and the gate test passing each time ([docs/TESTS.md](docs/TESTS.md), grouped by driver commit). Earlier records are history: the recorded run at commit c9c7745 ([docs/test-results.txt](docs/test-results.txt)) passed 41 of 41 tests when the suite had 41, and five runs on the older commit 3dfda81 passed 43 of 43 in four (`restart_under_load` failed in the other one). Two host tests, one for sleeps in libcan's callbacks and one for frames lost to a restart, fail on the earlier driver (commit 30fff05) and pass on this code. The driver compiles and links for aarch64le. It has not run on ARM or on CTU CAN FD silicon.
 
 The driver is an ordinary QNX process, and `ctucan-supervisor` starts it again when it dies. In `restart_under_load` the driver was killed three times under load and telemetry resumed each time; frames in the dead driver's queues are lost ([docs/TESTS.md](docs/TESTS.md)).
 
@@ -34,10 +36,19 @@ The codelab's source is in [codelab/](codelab/qnx-canfd-qemu.md), and [codelab/D
 
 | Criterion | Where to look |
 |---|---|
-| Technical implementation | `src/dev-can-ctucanfd.c`: libcan callbacks `cb_devctl` and `cb_event`, bounded interrupt service in `service()` and `finish_pulse()`, error and bus-off handling in `error_event()` and `enter_busoff()`. `src/ctucanfd_hw.c`: the register layer. The fault-injection build (`make FI=1`, `src/ctucanfd_fi.c`). The recorded run in [docs/test-results.txt](docs/test-results.txt). Host unit tests in `tests/host/`, run by the `checks` workflow |
+| Technical implementation | `src/dev-can-ctucanfd.c`: libcan callbacks `cb_devctl` and `cb_event`, bounded interrupt service in `service()` and `finish_pulse()`, error and bus-off handling in `error_event()` and `enter_busoff()`. `src/ctucanfd_hw.c`: the register layer. The fault-injection build (`make FI=1`, `src/ctucanfd_fi.c`). The archived run of the older 41-test suite in [docs/test-results.txt](docs/test-results.txt). Host unit tests in `tests/host/`, run by the `checks` workflow |
 | Design | The Quickstart below and the codelab. `ctucan-supervisor` restarts the driver. The stock `canctl` works ([docs/DESIGN.md](docs/DESIGN.md), section 7) |
 | Potential impact | CAN FD application code for QNX tested with no CAN bench: `tools/ecu-sim.c` and `canfd-test tester` are the example application and its tester, and `scripts/test-suite.sh` runs the whole suite unattended and exits non-zero on any failure |
 | Innovation | Bounded interrupt batches with one `InterruptUnmask()` per pulse, and the interrupt output toggle that closed a lost-interrupt race ([docs/DESIGN.md](docs/DESIGN.md), sections 3.2 and 3.3). Error and bus-off paths tested through a fault injector that QEMU's model lacks (section 8). Recovery by restarting a plain process under a supervisor |
+
+## Where QNX shows
+
+- Resource manager: `src/dev-can-ctucanfd.c` calls `can_resmgr_init()`, `can_resmgr_init_device()`, `can_resmgr_create_device()` and `can_resmgr_start()` in `main()` and its setup code. The result is `/dev/can1/rx0` and `/dev/can1/tx1`, in the driver's start line shown below and in the `readers` and `writers` results in [docs/test-results.txt](docs/test-results.txt).
+- Devctl: `cb_devctl()` in the same file answers the `CAN_DEVCTL_*` commands. The driver's own commands are in `src/ctucanfd_devctl.h`. The `devctl_sizes` result shows bad sizes refused. The stock `canctl -u1,tx1 -i` works too (see Use below).
+- Interrupt attach and pulses: `can_resmgr_attach_intr()` ties IRQ 10 to the pulse code `PULSE_CODE_IRQ`. `cb_event()` serves each pulse and `finish_pulse()` ends it with one `InterruptUnmask()`. The `burst_batches` and `spoofed_irq_pulse` results cover it. The wait timer sends its pulse from `src/ctucanfd_timer.c` (`SIGEV_PULSE_INIT`).
+- Supervisor restart: `tools/ctucan-supervisor.c` uses `procmgr_event_notify()`, `ConnectServerInfo()` and `posix_spawn()` in `main()` and `probe()`. The results are `restart_under_load`, `supervisor_readiness` and `supervisor_hang`. The codelab step "Kill the driver and let the supervisor restart it" shows the log, with the picture `codelab/supervisor-restart.png`.
+- Real-time thread: `tools/ecu-sim.c` sends from a `SCHED_FIFO` thread with `clock_nanosleep()`. The `ecu_sim` and `two_nodes` results show its frames.
+- QNX test suite: `scripts/test-suite.sh` runs `scripts/gate-test.sh` and the tests in `scripts/tests/ctutest.py` (the list is `ORDER`) on a QNX target in QEMU. [docs/test-results.txt](docs/test-results.txt) is the archived run of the older 41-test suite, and [docs/TESTS.md](docs/TESTS.md) has the later runs.
 
 ## What you see
 
@@ -72,9 +83,10 @@ scripts/host-vcan.sh vcan0                   # vcan0 with mtu 72, up
 source ~/qnx800/qnxsdp-env.sh && make        # build/x86_64/
 (mkdir -p ~/targets/tc && cd ~/targets/tc && mkqnximage --type=qemu --arch=x86_64 --ssh-ident=$HOME/.ssh/id_ed25519.pub --noprompt --run=-h > ~/targets/tc.log)
 scripts/qemu-can.sh ~/targets/tc vcan0       # restarts the target with the CAN board
+# the script returns before QNX has booted: wait with "until scripts/qtarget-lite.sh tc ssh true; do sleep 2; done", get <target> with "mkqnximage --getip" in ~/targets/tc
 scp build/x86_64/* root@<target>:/tmp/
+# on the host, in a second terminal, start the listener first: candump -x vcan0
 # on the target: /tmp/dev-can-ctucanfd, then /tmp/canfd-test send /dev/can1/tx1 123 64
-# on the host:   candump -x vcan0
 ```
 
 `scripts/quickstart.sh` runs the same steps in one command after the `apt-get` line and the clone: vcan0, build, the image (first run only), QEMU with the CAN board, then `scripts/gate-test.sh`, which starts the driver and checks frames both ways. The codelab blocks were checked from an empty lab directory. That check did not exercise this wrapper.
@@ -118,7 +130,7 @@ This is a test fixture path, QEMU only. Production CAN controllers such as FlexC
 | `scripts/` | QEMU launch with the CAN board, host vcan setup, gate test, full test suite |
 | `tests/host/` | Unit tests of the hardware layer and the driver on a fake core and a fake libcan, built with the host compiler; CI runs them |
 | `docs/DESIGN.md` | How it works and what the tests showed |
-| `docs/TESTS.md`, `docs/test-results.txt` | What the tests cover, the results by driver commit, and the recorded run |
+| `docs/TESTS.md`, `docs/test-results.txt` | What the tests cover, the results by driver commit, and the archived run of the older 41-test suite |
 | `NOTICE` | Where the register map comes from |
 | `codelab/` | QNX codelab "Test CAN FD software on QNX 8.0 in QEMU, no CAN board needed" and its dry runs |
 
@@ -235,20 +247,22 @@ The tester's counts (telemetry frames, echo round trips, diagnostic requests) ar
 
 The hardware layer and the driver also have unit tests that need no QNX: `make -C tests/host run` builds `src/ctucanfd_hw.c` and `src/dev-can-ctucanfd.c` with the host compiler against a fake core and a fake libcan. They check DLC tables, bit timing, TXT buffer encoding, the RX format-word checks, the TX ring, error and bus-off handling, the interrupt service bounds, reader wake-ups and the devctl checks ([docs/TESTS.md](docs/TESTS.md)). The `checks` workflow runs them on every push.
 
+The hardware layer (`src/ctucanfd_hw.c`, not changed) was also run against a simulation of the RTL of the CTU CAN FD core v2.7, inside the core's own test bench. 67 of 70 checks agree with the driver's expectations, and the 3 differences are described in [sim/rtl/RESULT.md](sim/rtl/RESULT.md). At the driver's default bit timing, a CAN FD frame with bit rate switch is sent and received bit exact. What this does and does not prove: [sim/rtl/README.md](sim/rtl/README.md).
+
 What the tests cover, with the counts: [docs/TESTS.md](docs/TESTS.md). They check every frame length and id format both ways, byte for byte; concurrent readers and writers; bounded interrupt service; TX order; driver restart under load with the supervisor; two QNX nodes; and error, bus-off and reset paths through the fault injector.
 
 ## Limitations
 
 - Per-frame FDF, BRS and ESI flags are not reported to clients: libcan's `CAN_MSG` has no field for them, so the frame format is a driver policy (`docs/DESIGN.md`, section 6). The driver counts frames by format both ways (`canfd-test fdstats`, `CTUCAN_DEVCTL_GET_FDSTATS`). To see the flags of single frames QNX sends, run `candump -x vcan0` on the host: `B` means bit rate switch.
 - QEMU 6.2 has no bit timing, error counters, fault confinement or bus timing. Bit timing is computed and written for silicon and ignored by QEMU.
-- The error and bus-off paths are tested through the fault injector only.
+- In the tests of the full driver in QEMU, the error and bus-off paths are tested through the fault injector only. The hardware layer alone also ran through errors, bus-off and recovery on a simulation of the core's RTL (scenario 7 in [sim/rtl/RESULT.md](sim/rtl/RESULT.md)).
 - Any timing seen on the host is QEMU timing on vcan0, not bus timing.
 - One active core per board (the two cores share one interrupt line in QEMU's model).
 - Acceptance filtering is in software only. QEMU 6.2's model has no acceptance filters (it ignores the filter registers and stores every frame), and the driver does not program the core's filters.
 - Frame timestamps and `CAN_DEVCTL_GET_TIMESTAMP` are 32-bit microseconds and wrap every 2^32 us, about 71.6 minutes. Subtract two of them as unsigned 32-bit values to get an interval across one wrap; the driver itself computes no interval from them. `CTUCAN_DEVCTL_GET_TIMESTAMP64` gives the same clock as 64 bits, with the same low 32 bits (`canfd-test time`).
 - Devctl latency has no upper bound: a sustained interrupt load at a priority above the clients' can delay them.
 - With frames in the TXT buffers, `CAN_DEVCTL_SET_TIMING` replies EOK before the restart runs: the restart waits for those frames, up to a fixed bound, without blocking the driver's thread. Its result shows in `canfd-test xstats` (`restart_pending`, `restart_fail`) and slog2; `canfd-test timing` waits for it and prints it (`docs/DESIGN.md`, section 5).
-- `restart_under_load` sometimes fails on the test host (1 of 5 suite runs, 1 of 12 runs alone) with one telemetry gap over the test's 5 ms limit outside the kills; the cause was not traced, and the test prints diagnostics when it fails (`docs/TESTS.md`).
+- `restart_under_load` sometimes fails on the test host (1 of 5 suite runs, 1 of 12 runs alone) with one telemetry gap over the test's 5 ms limit outside the kills; the cause was not traced, and the test prints diagnostics when it fails. These counts are from the older commit 3dfda81 and from main at that time; `docs/TESTS.md` calls those runs history, not the status of the latest commit, and lists the later runs of full suites by driver commit, all passing.
 - Two nodes are two QEMU virtual machines joined by the host's vcan; no physical CAN bus was used.
 - The aarch64le build compiles and links and has not run.
 - `-R`, `-E`, the INT_ENA read-back before each unmask and the order of the two MODE writes at start-up were checked only as register values, and not as bus behaviour (`docs/DESIGN.md`, sections 2.3, 3.3 and 8).
