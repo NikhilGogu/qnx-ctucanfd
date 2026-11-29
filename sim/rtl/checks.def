@@ -1,0 +1,174 @@
+/*
+ * The check table of the RTL co-simulation: one line per check, written before any run.
+ * bridge.c reads it to print the three columns (RTL value, driver expectation, QEMU 6.2 value).
+ * It is also the source of PREDICTIONS.md: "selftest -p" prints that file from this table.
+ *
+ *   X(name, scenario, table rows, what is checked, datasheet section, CTU test,
+ *     prediction for the RTL, mask, expect, expect2, QEMU 6.2, fake core, flag)
+ *
+ * A check passes when (value & mask) == expect or == expect2. Mask 0 means the value is only
+ * printed. "table rows" are the row numbers of results/sim-s0/TABLE.md. "fake core" is 1 when
+ * tests/host/fake_core.c must agree (the selftest fails if it does not) and 0 when only the RTL
+ * can show the value. Flags: DIS, NOTEST, CFG as in TABLE.md; INFO = printed only.
+ * Text uses no dashes and no timing figures.
+ */
+
+/* ---------- scenario 1: identify and reset ---------- */
+X(C1_IDENT, 1, "1, 5", "identify returns EOK (DEVICE_ID[15:0] is 0xCAFD)", "3.1.1", "device_id",
+  "0xCAFD, identify returns 0", 0xffffffffu, 0u, 0u, "yes", 1, "")
+X(C1_VERSION, 1, "2", "version word (major in bits 15 to 8, minor in bits 7 to 0)", "3.1.2", "not found by name",
+  "the core release, not checked", 0u, 0u, 0u, "unknown", 1, "NOTEST INFO")
+X(C1_RESET_RC, 1, "3", "ctucan_hw_reset returns EOK", "3.1.3, 2.2", "mode_rst",
+  "RST clears itself, reset poll ends", 0xffffffffu, 0u, 0u, "yes", 1, "")
+X(C1_YOLO, 1, "4", "probe read of YOLO_REG", "3.1.50", "not found by name",
+  "0xDEADBEEF", 0xffffffffu, 0xdeadbeefu, 0xdeadbeefu, "yes", 1, "NOTEST")
+X(C1_MODE_CLR, 1, "6", "MODE word after reset: RST and SETTINGS.ENA", "3.1.3, 3.1.4, 2.2", "mode_rst",
+  "both 0", 0x00400001u, 0u, 0u, "yes", 1, "")
+X(C1_MODE_BUILD, 1, "6", "MODE word after reset: FDE, RXBAM, TBFBO", "3.1.3, 3.1.4", "mode_rst",
+  "all three 1", 0x02000210u, 0x02000210u, 0x02000210u, "partly: word 0x10, no RXBAM, no TBFBO", 0, "")
+
+/* ---------- scenario 2: start with the test bench bit timing ---------- */
+X(C2_INT_MASK, 2, "8, 9", "probe read of INT_MASK_SET after start", "3.1.10, 3.1.11", "int_txbhci, int_*",
+  "0x3A3 (masked: 0xFFF without the used sources)", 0xfffu, 0x3a3u, 0x3a3u, "yes", 0, "")
+X(C2_BTR, 2, "11", "BTR reads back what the driver wrote", "3.1.12, 2.8.1", "btr",
+  "the test bench nominal timing word", 0xffffffffu, 0u, 0u, "no: reads 0", 1, "")
+X(C2_BTRFD, 2, "12", "BTR_FD reads back what the driver wrote", "3.1.13, 2.8.1", "btr_fd",
+  "the test bench data timing word", 0xffffffffu, 0u, 0u, "no: reads 0", 1, "")
+X(C2_BT_ROUND, 2, "11, 12", "ctucan_bt_reg(decode(BTR)) and (BTR_FD) give the same words", "3.1.12, 3.1.13", "btr, btr_fd",
+  "1 when both words survive the round trip", 0xffffffffu, 1u, 1u, "not applicable", 1, "")
+X(C2_RX_EMPTY, 2, "13", "RX_STATUS.RXFRC after start", "3.1.6, 2.10.6", "command_rrb, command_frcrst",
+  "0", 0x7ff0u, 0u, 0u, "unknown for counters", 1, "")
+X(C2_MODE, 2, "14, 15, 16", "MODE word after start: FDE, RXBAM, TBFBO, ENA", "3.1.3, 3.1.4, 2.6", "mode_fd_enable, mode_rxbam, settings_tbfbo, bus_start",
+  "all four 1", 0x02400210u, 0x02400210u, 0x02400210u, "partly: word 0x10 style, no RXBAM, no TBFBO", 1, "DIS(B)")
+X(C2_PRIO, 2, "18", "TX_PRIORITY after ctucan_hw_tx_prio(4, 0)", "3.1.40, 2.9.1", "tx_priority, tx_priority_change",
+  "0x4567: buffer 1 first", 0x7777u, 0x4567u, 0x4567u, "yes (priority 0 is never sent)", 1, "")
+X(C2_FS_INTEG, 2, "19", "FAULT_STATE right after ENA: error active not yet set", "3.1.16, 2.6 step 4", "fault_state, pc_fsm_transitions_integ",
+  "ERA 0 while the core integrates", 0x10000u, 0u, 0u, "no: reads 0 (ERA never set)", 1, "")
+X(C2_FS_ERA, 2, "19", "FAULT_STATE after integration: error active", "3.1.16, 2.6 step 4", "fault_state, pc_fsm_transitions_integ",
+  "ERA 1", 0x10000u, 0x10000u, 0x10000u, "no: reads 0", 0, "")
+X(C2_FCSI, 2, "16", "INT_STAT.FCSI after integration", "3.1.7, 2.12", "int_fcs, bus_start",
+  "FCSI 1", 0x10u, 0x10u, 0x10u, "no: no fault confinement", 0, "")
+X(C2_EWL, 2, "20", "STATUS.EWL after start", "3.1.5", "status_ewl",
+  "0", 0x40u, 0u, 0u, "yes (STATUS 0x84)", 1, "")
+X(C2_INT_ENA_CLR, 2, "61", "INT_ENA read after INT_ENA_CLR of the used sources", "3.1.9, 3.1.8", "int_*",
+  "0 for those bits", 0xc5cu, 0u, 0u, "yes", 1, "")
+X(C2_INT_ENA_SET, 2, "62", "INT_ENA read after INT_ENA_SET of the used sources", "3.1.8", "int_*",
+  "0xC5C", 0xc5cu, 0xc5cu, 0xc5cu, "yes", 1, "")
+
+/* ---------- scenario 3: send ---------- */
+X(C3_TXST0, 3, "22", "TX_STATUS after reset: four empty buffers", "3.1.37, 2.9", "tx_status, txt_buffer_transitions",
+  "0x8888", 0xffffu, 0x8888u, 0x8888u, "yes (0x8888)", 1, "")
+X(C3_BOF, 3, "21", "FAULT_STATE.BOF before the first frame", "3.1.16, 2.9.6", "fault_state",
+  "0", 0x40000u, 0u, 0u, "yes in effect: reads 0", 1, "")
+X(C3_F0, 3, "23, 24, 25, 26", "classic frame, 8 bytes, standard id, seen bit exact at TEST_NODE", "4.1.1 to 4.1.20", "dlc_can20_8_64_bytes",
+  "1", 0xffffffffu, 1u, 1u, "yes", 0, "NOTEST (id, timestamp words)")
+X(C3_F1, 3, "23, 24, 25, 26", "classic frame, extended id, seen bit exact at TEST_NODE", "4.1.1 to 4.1.20", "dlc_can20_8_64_bytes, mode_fd_enable",
+  "1", 0xffffffffu, 1u, 1u, "yes", 0, "NOTEST (id, timestamp words)")
+X(C3_F2, 3, "23", "remote frame, DLC 4, seen bit exact at TEST_NODE", "4.1.1", "dlc_can20_8_64_bytes",
+  "1", 0xffffffffu, 1u, 1u, "yes", 0, "")
+X(C3_F3, 3, "23, 26", "CAN FD frame, 64 bytes, BRS, seen bit exact at TEST_NODE", "4.1.1 to 4.1.20", "dlc_can20_8_64_bytes, mode_fd_enable",
+  "1", 0xffffffffu, 1u, 1u, "yes", 0, "")
+X(C3_RDY, 3, "27", "TX_STATUS of buffer 0 right after TX_COMMAND set ready", "3.1.38, 2.9", "tx_cmd_set_ready",
+  "Ready, or TX in progress", 0xfu, 0x1u, 0x2u, "no: Ready to TX OK inside the write", 1, "")
+X(C3_TXBHCI, 3, "28", "INT_STAT.TXBHCI after the frame", "3.1.7, 2.12.3", "int_txbhci",
+  "1", 0x800u, 0x800u, 0x800u, "yes", 0, "")
+X(C3_TXBHCI_CLR, 3, "29", "INT_STAT.TXBHCI after the driver writes 1 to it", "3.1.7", "int_txbhci",
+  "0", 0x800u, 0u, 0u, "yes", 0, "")
+X(C3_TOK, 3, "30", "number of the four sent frames whose buffer read TX OK", "3.1.37", "tx_status",
+  "4", 0xffffffffu, 4u, 4u, "yes", 0, "")
+X(C3_TXCE, 3, "31", "number of the four buffers that read empty after set empty", "3.1.38", "tx_cmd_set_empty",
+  "4", 0xffffffffu, 4u, 4u, "yes", 1, "")
+
+/* ---------- scenario 4: four buffers ---------- */
+X(C4_ALLRDY, 4, "33", "buffers not empty right after one TX_COMMAND with mask 0xF", "3.1.38", "not found by name",
+  "4", 0xffffffffu, 4u, 4u, "yes", 1, "NOTEST")
+X(C4_ORDER0, 4, "32", "frames at TEST_NODE in FIFO order, oldest = 0 (count in order)", "3.1.40, 2.9.1", "tx_priority, tx_priority_change",
+  "4", 0xffffffffu, 4u, 4u, "yes", 0, "")
+X(C4_ORDER2, 4, "32", "frames at TEST_NODE in FIFO order, oldest = 2 (count in order)", "3.1.40, 2.9.1", "tx_priority, tx_priority_change",
+  "4", 0xffffffffu, 4u, 4u, "yes", 0, "")
+X(C4_ALLTOK, 4, "34", "number of buffers that read TX OK, summed over both rounds (4 in each)", "3.1.37", "tx_priority",
+  "8", 0xffffffffu, 8u, 8u, "yes", 0, "")
+X(C4_TXTCNT, 4, "35", "TXTB_INFO.TXT_BUFFER_COUNT of this build", "1.7, 3.1.39", "not applicable",
+  "4 for the medium target", 0xf0000u, 0x40000u, 0x40000u, "yes (QEMU has 4)", 0, "CFG")
+
+/* ---------- scenario 5: receive ---------- */
+X(C5_ERFM, 5, "41", "MODE.ERFM after reset", "3.1.3, 2.10.2", "mode_erfm",
+  "0", 0x1000u, 0u, 0u, "yes (no error frames)", 1, "DIS(B)")
+X(C5_FFW_BITS, 5, "40", "BRS and ESI bits of the first word of a classic frame", "4.1.1", "not found by name",
+  "0 (not stated by the datasheet)", 0x600u, 0u, 0u, "unknown", 1, "DIS(E) NOTEST")
+X(C5_RTR_RWCNT, 5, "39", "RWCNT of a received remote frame", "4.1.1", "not found by name",
+  "3", 0xf800u, 0x1800u, 0x1800u, "no: QEMU stores the DLC words", 0, "NOTEST")
+X(C5_FLUSH, 5, "43", "RXFRC after ctucan_hw_rx_flush", "2.10.6, 3.1.6", "command_rrb",
+  "0", 0x7ff0u, 0u, 0u, "yes", 1, "")
+X(C5_COUNT, 5, "36", "frames that gave RXFRC = 1 (of four)", "3.1.34, 2.10.1", "rx_status_rxfrc",
+  "4", 0xffffffffu, 4u, 4u, "yes", 1, "")
+X(C5_SIZE, 5, "37", "RX_MEM_INFO.RX_BUFF_SIZE of this build", "3.1.32", "rx_status",
+  "128 words for the medium target", 0x1fffu, 128u, 128u, "yes (0x800 words)", 0, "CFG")
+X(C5_RX0, 5, "38, 42", "ctucan_hw_rx returns EOK and the classic standard frame is identical", "4.1.1, 3.1.36", "rx_buf_consistency",
+  "1", 0xffffffffu, 1u, 1u, "yes", 1, "")
+X(C5_RX1, 5, "38, 42", "ctucan_hw_rx returns EOK and the classic extended frame is identical", "4.1.1, 3.1.36", "rx_buf_consistency",
+  "1", 0xffffffffu, 1u, 1u, "yes", 1, "")
+X(C5_RX2, 5, "38, 39", "ctucan_hw_rx returns EOK and the remote frame is identical", "4.1.1", "not found by name",
+  "1", 0xffffffffu, 1u, 1u, "yes (driver takes both RWCNT values)", 1, "NOTEST")
+X(C5_RX3, 5, "38, 42", "ctucan_hw_rx returns EOK and the CAN FD frame with BRS is identical", "4.1.1, 3.1.36", "rx_buf_consistency, btr_fd",
+  "1", 0xffffffffu, 1u, 1u, "yes", 1, "")
+X(C5_RBNEI, 5, "44", "INT_STAT.RBNEI with two frames in the FIFO", "3.1.7, 2.12.3", "int_rxne",
+  "1", 0x400u, 0x400u, 0x400u, "unknown", 0, "")
+X(C5_RBNEI_AGAIN, 5, "44", "INT_STAT.RBNEI after write 1 and one frame read, one left", "3.1.7, 2.12.3", "int_rxne",
+  "1 (set again, frames remain)", 0x400u, 0x400u, 0x400u, "unknown", 0, "")
+
+/* ---------- scenario 6: overrun ---------- */
+X(C6_DOI, 6, "45", "INT_STAT.DOI after the FIFO is overfilled", "3.1.7, 2.10.5", "int_do",
+  "1", 0x8u, 0x8u, 0x8u, "yes (QEMU overflows)", 0, "")
+X(C6_DOR, 6, "45", "STATUS.DOR after the FIFO is overfilled", "3.1.5, 2.10.5", "int_do",
+  "1", 0x2u, 0x2u, 0x2u, "yes", 0, "")
+X(C6_CDO, 6, "46", "STATUS.DOR after COMMAND.CDO", "3.1.6, 2.10.5", "command_cdo",
+  "0", 0x2u, 0u, 0u, "yes", 1, "")
+X(C6_DOI_CLR, 6, "47", "INT_STAT.DOI after write 1 to DOI", "3.1.7", "int_do",
+  "0", 0x8u, 0u, 0u, "yes", 1, "")
+
+/* ---------- scenario 7: errors, bus-off, recovery ---------- */
+X(C7_ERR_TYPE, 7, "49", "ERR_CAPT.ERR_TYPE after a frame nobody acknowledged", "3.1.41, 2.16.1", "err_capt_ack_ack",
+  "3 (ACK error)", 0xe0u, 0x60u, 0x60u, "no: reads 0", 0, "DIS(A) comment only")
+X(C7_BEI, 7, "48", "INT_STAT.BEI after the ACK error", "3.1.7, 2.12.2", "int_be",
+  "1", 0x40u, 0x40u, 0x40u, "no: no errors", 0, "")
+X(C7_TEC, 7, "51", "REC_TEC.TEC after three tries without ACK (RTRTH = 2)", "3.1.17, 3.1.18", "retr_limit, fault_state",
+  "24 (3 tries x 8)", 0x1ff0000u, 0x180000u, 0x180000u, "no: reads 0", 0, "")
+X(C7_RETR, 7, "56", "TXT state of the buffer after the retransmission limit", "2.9.4, 3.1.4", "retr_limit, retr_limit_2, retr_limit_3, one_shot",
+  "TX failed (6)", 0xfu, 0x6u, 0x6u, "no: no errors", 0, "")
+X(C7_ABORT, 7, "54", "TXT state of a Ready buffer after the abort command", "2.9.5, 3.1.38", "tx_cmd_set_abort",
+  "Aborted (7)", 0xfu, 0x7u, 0x7u, "unknown: buffers never stay Ready", 0, "")
+X(C7_ERP, 7, "52", "FAULT_STATE.ERP with TEC above 127", "3.1.16, 2.11", "fault_state",
+  "1", 0x20000u, 0x20000u, 0x20000u, "no: reads 0", 0, "")
+X(C7_BOF, 7, "52", "FAULT_STATE.BOF with TEC above 255", "3.1.16, 2.11", "fault_state, int_fcs",
+  "1", 0x40000u, 0x40000u, 0x40000u, "no: reads 0", 0, "")
+X(C7_FCSI, 7, "48", "INT_STAT.FCSI after the state changes", "3.1.7, 2.12.4", "int_fcs",
+  "1", 0x10u, 0x10u, 0x10u, "no", 0, "")
+X(C7_EWL, 7, "50", "STATUS.EWL with TEC above the warning limit", "3.1.5", "status_ewl",
+  "1", 0x40u, 0x40u, 0x40u, "no", 0, "")
+X(C7_TBFBO, 7, "53", "Ready buffers that read TX failed at bus-off (two were Ready)", "2.9.6, 3.1.4", "settings_tbfbo",
+  "2", 0xffffffffu, 2u, 2u, "no: no bus-off", 0, "")
+X(C7_ERCRST, 7, "55", "FAULT_STATE.ERA after COMMAND.ERCRST and the recovery bits", "3.1.6, 2.5 note", "command_ercrst",
+  "1", 0x10000u, 0x10000u, 0x10000u, "no: no bus-off", 0, "DIS(C)")
+X(C7_BOF_GONE, 7, "55", "FAULT_STATE.BOF after the recovery bits", "3.1.16", "command_ercrst",
+  "0", 0x40000u, 0u, 0u, "yes in effect: reads 0", 0, "")
+X(C7_ERRNORM, 7, "63", "ERR_NORM_FD register, read for the log", "3.1.19, 3.1.20", "err_norm_fd",
+  "counters, not checked", 0u, 0u, 0u, "unknown", 1, "INFO")
+
+/* ---------- scenario 8: stop ---------- */
+X(C8_PRE_TOK, 8, "58", "before stop: the buffer that was sent reads TX OK", "2.5, 2.7", "disable_in_tx",
+  "TX OK (4)", 0xfu, 0x4u, 0x4u, "yes", 0, "")
+X(C8_PRE_RX, 8, "60", "before stop: one received frame is in the RX FIFO", "2.10", "command_rrb",
+  "1", 0x7ff0u, 0x10u, 0x10u, "yes", 1, "")
+X(C8_ENA_CLR, 8, "57", "INT_ENA after ctucan_hw_stop", "3.1.9", "int_*",
+  "0", 0xfffu, 0u, 0u, "yes", 1, "")
+X(C8_ENA, 8, "58", "SETTINGS.ENA after ctucan_hw_stop", "2.5, 2.7, 3.1.4", "disable_in_tx",
+  "0", 0x400000u, 0u, 0u, "yes", 1, "")
+X(C8_TXT_ETY, 8, "58", "TX_STATUS after stop: all four buffers empty", "2.5, 2.7", "disable_in_tx",
+  "0x8888", 0xffffu, 0x8888u, 0x8888u, "no: QEMU keeps the buffers", 0, "")
+X(C8_INTSTAT, 8, "59", "INT_STAT after ctucan_hw_stop (a frame is still in the FIFO unless ENA 0 flushes it)", "3.1.7", "int_*",
+  "0", 0xfffu, 0u, 0u, "yes", 0, "")
+X(C8_RX_FLUSH, 8, "60", "RX_STATUS.RXFRC after stop", "2.5, 2.10.6", "command_rrb",
+  "0 (ENA 0 flushes the FIFO)", 0x7ff0u, 0u, 0u, "unknown", 0, "")
+X(C8_RECTEC, 8, "58", "REC_TEC after stop", "2.5, 2.7", "disable_in_tx",
+  "0", 0xffffffffu, 0u, 0u, "no: reads 0", 1, "")
