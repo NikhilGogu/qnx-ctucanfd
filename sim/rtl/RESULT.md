@@ -7,7 +7,7 @@ This file reports what was run and what came out. `PREDICTIONS.md` was written b
 - Driver file under test: `src/ctucanfd_hw.c`, not changed, built with `-DCTUCAN_HW_EXTERN_IO`.
 - RTL: CTU CAN FD core, tag `v2.7`, commit `b76a8888ecd10d2a1f38590eadfc8a3dc2394b48`, inside the core's own VHDL test bench. Feature test target `tb_rtl_medium_asic_max_feature`, top target `tb_ctu_can_fd_rtl_vunit`.
 - Tools: NVC 1.20.1, VUnit 5.0.0.dev17, from the image `ghcr.io/selosys/digital-simulation@sha256:2c62602b0d92f64c3a0658a4e4a5f331892f18d951668b10953ea80a262bedff`. The bridge was built with GCC 8.5.0.
-- Eight scenarios, 72 checks. Each check compares a value read from the RTL with the value that the driver expects.
+- Eight scenarios, 72 entries. 70 of them compare a value read from the RTL with the value that the driver expects. The other 2 are printed for information and have no expected value.
 
 ## Result of the plain run
 
@@ -76,5 +76,7 @@ sbatch --export=ALL,QNX_EXP=ssp sim/rtl/run.sbatch       # experiment for differ
 sbatch --export=ALL,QNX_EXP=modewait sim/rtl/run.sbatch  # experiment for difference 2
 sbatch --export=ALL,QNX_EXP=drvbt sim/rtl/run.sbatch     # scenario 3 at the driver's default bit timing
 ```
+
+The published job file differs from the one that ran in how it sets the work folder. It was syntax-checked with `bash -n` and was not run again on the cluster.
 
 Every check prints one line that starts with `QNXSIM CHECK`. The summary step counts them.
