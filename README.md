@@ -246,6 +246,8 @@ The tester's counts (telemetry frames, echo round trips, diagnostic requests) ar
 
 The hardware layer and the driver also have unit tests that need no QNX: `make -C tests/host run` builds `src/ctucanfd_hw.c` and `src/dev-can-ctucanfd.c` with the host compiler against a fake core and a fake libcan. They check DLC tables, bit timing, TXT buffer encoding, the RX format-word checks, the TX ring, error and bus-off handling, the interrupt service bounds, reader wake-ups and the devctl checks ([docs/TESTS.md](docs/TESTS.md)). The `checks` workflow runs them on every push.
 
+The hardware layer (`src/ctucanfd_hw.c`, not changed) was also run against a simulation of the RTL of the CTU CAN FD core v2.7, inside the core's own test bench. 67 of 70 checks agree with the driver's expectations, and the 3 differences are described in [sim/rtl/RESULT.md](sim/rtl/RESULT.md). At the driver's default bit timing, a CAN FD frame with bit rate switch is sent and received bit exact. What this does and does not prove: [sim/rtl/README.md](sim/rtl/README.md).
+
 What the tests cover, with the counts: [docs/TESTS.md](docs/TESTS.md). They check every frame length and id format both ways, byte for byte; concurrent readers and writers; bounded interrupt service; TX order; driver restart under load with the supervisor; two QNX nodes; and error, bus-off and reset paths through the fault injector.
 
 ## Limitations
