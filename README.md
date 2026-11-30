@@ -10,7 +10,7 @@ Kill the driver and `ctucan-supervisor` starts a new one. In the codelab one `my
 
 It is for developers who write CAN or CAN FD software for QNX and want to run and test it with no CAN board, on a workstation or a CI runner.
 
-It needs a Linux host with KVM, QEMU with `ctucan_pci` (tested with 6.2), the vcan module, can-utils, QNX SDP 8.0 in `~/qnx800` and an ssh key in `~/.ssh/id_ed25519.pub`. The [Quickstart](#quickstart) below sets up `vcan0` and a QNX image in QEMU with the CAN board. After that, one command builds the driver, runs the gate test and every end-to-end test, and exits non-zero if any fails:
+It needs a Linux host with KVM, QEMU with `ctucan_pci` (tested with 6.2), the vcan module, can-utils, libvirt (the QEMU target of `mkqnximage` uses its `virbr0` bridge), net-tools (`mkqnximage --getip` uses `arp`), QNX's `check-net` script (it lets QEMU use that bridge), QNX SDP 8.0 in `~/qnx800` and an ssh key in `~/.ssh/id_ed25519.pub`. The [Quickstart](#quickstart) below sets up `vcan0` and a QNX image in QEMU with the CAN board. After that, one command builds the driver, runs the gate test and every end-to-end test, and exits non-zero if any fails:
 
 ```
 QTARGET=scripts/qtarget-lite.sh scripts/test-suite.sh tc vcan0
@@ -18,18 +18,18 @@ QTARGET=scripts/qtarget-lite.sh scripts/test-suite.sh tc vcan0
 
 Demo video: [CAN FD for QNX 8.0 in QEMU: test car software with no CAN board](https://youtu.be/bKXuAaBm30w) | [Codelab: Test CAN FD software on QNX 8.0 in QEMU, no CAN board needed](https://nikhil-qnx-codelabs.pages.dev/qnx-canfd-qemu/) | [Codelab PR #80, submitted to qnx/codelabs for review](https://github.com/qnx/codelabs/pull/80) | [Driver test record](docs/TESTS.md) | [Design](docs/DESIGN.md) | [Archived run of the older 41-test suite](docs/test-results.txt)
 
-Status (v0.2.0): tested in QEMU 6.2 with QNX SDP 8.0 on x86_64, also with two QNX nodes on one virtual CAN bus. The suite has 43 tests, and a full run also prints a PASS line for the gate test, so a clean run shows 44 PASS lines. On QNX 8.0 a full run passed in 13 of 13 runs across three driver versions, with every test and the gate test passing each time ([docs/TESTS.md](docs/TESTS.md), grouped by driver commit). Earlier records are history: the recorded run at commit c9c7745 ([docs/test-results.txt](docs/test-results.txt)) passed 41 of 41 tests when the suite had 41, and five runs on the older commit 3dfda81 passed 43 of 43 in four (`restart_under_load` failed in the other one). Two host tests, one for sleeps in libcan's callbacks and one for frames lost to a restart, fail on the earlier driver (commit 30fff05) and pass on this code. The driver compiles and links for aarch64le. It has not run on ARM or on CTU CAN FD silicon.
+Status: tested in QEMU 6.2 with QNX SDP 8.0 on x86_64, also with two QNX nodes on one virtual CAN bus. The suite has 43 tests, and a full run also prints a PASS line for the gate test, so a clean run shows 44 PASS lines. On QNX 8.0 a full run passed in 13 of 13 runs on three driver versions (commit 30fff05, PR #7 and PR #8), with every test and the gate test passing each time ([docs/TESTS.md](docs/TESTS.md), grouped by driver commit). The driver has changed since those runs: pull requests #10 and #11 list the runs of the later code. Earlier records are history: the recorded run at commit c9c7745 ([docs/test-results.txt](docs/test-results.txt)) passed 41 of 41 tests when the suite had 41, and five runs on the older commit 3dfda81 passed 43 of 43 in four (`restart_under_load` failed in the other one). Two host tests, one for sleeps in libcan's callbacks and one for frames lost to a restart, fail on the earlier driver (commit 30fff05) and pass on this code. The driver compiles and links for aarch64le. It has not run on ARM or on CTU CAN FD silicon.
 
 The driver is an ordinary QNX process, and `ctucan-supervisor` starts it again when it dies. In `restart_under_load` the driver was killed three times under load and telemetry resumed each time; frames in the dead driver's queues are lost ([docs/TESTS.md](docs/TESTS.md)).
 
-The codelab's source is in [codelab/](codelab/qnx-canfd-qemu.md), and [codelab/DRYRUN.md](codelab/DRYRUN.md) records how it was checked.
+The codelab's source is in [codelab/](codelab/qnx-canfd-qemu.md), and [codelab/DRYRUN.md](codelab/DRYRUN.md) records nine runs of an earlier version of it, on 3 and 4 November 2026.
 
 ## What is new
 
 - A native libcan driver for the CTU CAN FD controller on QNX 8.0, with devices that stock QNX tools such as `canctl` can use.
 - Recovery is a plain process restart. The kernel, the clients and the shell keep running while `ctucan-supervisor` starts the driver again, and `ecu-sim` reopens its devices and goes on. `kill_storm` sends 60 SIGKILLs under load, and it passed in 3 of 3 rounds ([docs/TESTS.md](docs/TESTS.md)).
 - QEMU's model never produces bus errors or bus-off. A fault-injection build replays them, so the error and bus-off paths are tested ([docs/DESIGN.md](docs/DESIGN.md), section 8).
-- An order test walks 311,040 sequences of TX wait events and checks the invariants after each event. A negative control with the first version's fixed buffer priorities breaks order 996 times in 1000 frames.
+- On the host, an order test (`test_txw_orders`) walks 311,040 sequences of TX wait events and checks the invariants after each event. On the QNX target, the fault-injection test `fi_tx_order_fixed` is a negative control: with the first version's fixed buffer priorities the order breaks 996 times in 1000 frames.
 - Two host tests count sleeps and lost frames in libcan's callbacks. They fail on the earlier driver and pass on this code.
 
 ## For judges
@@ -74,10 +74,10 @@ $ candump -t d -x vcan0
 
 ## Quickstart
 
-Prerequisites: a Linux host (Ubuntu 22.04 or later, x86_64) with KVM, the `vcan` kernel module and QEMU with the `ctucan_pci` board (tested with QEMU 6.2), and QNX SDP 8.0 (a free non-commercial licence works). The codelab walks through every step with its output.
+Prerequisites: a Linux host (Ubuntu 22.04 or later, x86_64) with KVM, the `vcan` kernel module and QEMU with the `ctucan_pci` board (tested with QEMU 6.2), libvirt (the QEMU target of `mkqnximage` uses its `virbr0` bridge), net-tools (`mkqnximage --getip` uses `arp`), and QNX SDP 8.0 (a free non-commercial licence works) with its `check-net` script (`~/qnx800/host/common/mkqnximage/qemu/check-net`), which lets QEMU use the `virbr0` bridge. The codelab walks through every step with its output.
 
 ```
-sudo apt-get install can-utils linux-modules-extra-$(uname -r)   # vcan lives in the extra modules
+sudo apt-get install libvirt-daemon-system net-tools can-utils linux-modules-extra-$(uname -r)   # vcan lives in the extra modules; add yourself to the libvirt group and run check-net once (see the codelab)
 git clone https://github.com/NikhilGogu/qnx-ctucanfd.git && cd qnx-ctucanfd
 scripts/host-vcan.sh vcan0                   # vcan0 with mtu 72, up
 source ~/qnx800/qnxsdp-env.sh && make        # build/x86_64/
@@ -89,9 +89,11 @@ scp build/x86_64/* root@<target>:/tmp/
 # on the target: /tmp/dev-can-ctucanfd, then /tmp/canfd-test send /dev/can1/tx1 123 64
 ```
 
+On a new target, `scp` stops at the host-key prompt: answer `yes` once. If you rebuild a target and it gets an old address, ssh reports a changed key, and `ssh-keygen -R <target>` removes the old one.
+
 `scripts/quickstart.sh` runs the same steps in one command after the `apt-get` line and the clone: vcan0, build, the image (first run only), QEMU with the CAN board, then `scripts/gate-test.sh`, which starts the driver and checks frames both ways. The codelab blocks were checked from an empty lab directory. That check did not exercise this wrapper.
 
-The full test suite (build, gate test and every end-to-end test) runs with `scripts/test-suite.sh tc vcan0 [tc2]`. The scripts reach the target through `scripts/qtarget-lite.sh`; set `QTARGET` to use another helper. `JUNIT=results.xml` also writes the results as JUnit XML.
+The full test suite (build, gate test and every end-to-end test) runs with `scripts/test-suite.sh tc vcan0 [tc2]`. The scripts reach the target through `scripts/qtarget-lite.sh`; set `QTARGET` to use another helper. `JUNIT=results.xml` also writes the results as JUnit XML. Stop `ecu-sim` on the target (`slay ecu-sim`) before you run the suite, because the gate test needs the bus free.
 
 `scripts/qtarget-lite.sh` finds a target in `~/targets/NAME` and asks `mkqnximage --getip` there for its address, so it needs the SDP environment. If your targets live in another directory, set `TARGETS` to it, for example `TARGETS=~/targets/can scripts/test-suite.sh a vcan0 b`. `scripts/quickstart.sh` uses `TARGETS` too.
 
@@ -151,7 +153,7 @@ The board refuses to start unless both `canbusN` links are set, and the bus id m
 ## Host setup (Ubuntu)
 
 ```
-sudo apt-get install can-utils linux-modules-extra-$(uname -r)   # vcan lives in the extra modules
+sudo apt-get install libvirt-daemon-system net-tools can-utils linux-modules-extra-$(uname -r)   # vcan lives in the extra modules; add yourself to the libvirt group and run check-net once (see the codelab)
 scripts/host-vcan.sh vcan0          # loads vcan, creates vcan0 with mtu 72, brings it up
 ```
 
@@ -162,7 +164,7 @@ With QNX SDP 8.0 installed:
 ```
 git clone https://github.com/NikhilGogu/qnx-ctucanfd.git && cd qnx-ctucanfd
 source ~/qnx800/qnxsdp-env.sh
-make                    # build/x86_64/: dev-can-ctucanfd canfd-test ecu-sim ctucan-supervisor ctucan-probe
+make                    # build/x86_64/: dev-can-ctucanfd canfd-test ctucan-probe ecu-sim ctucan-supervisor ctucan-hangsrv ctucan-latprobe
 make FI=1               # build/x86_64-fi/: the same with the fault injector compiled in
 make ARCH=aarch64le     # build/aarch64le/: compiles and links; not run
 ```
@@ -229,6 +231,8 @@ Supervision and the ECU demo:
 slay -s KILL dev-can-ctucanfd                        # ecu-sim reopens, telemetry resumes
 ```
 
+Stop `ecu-sim` on the target (`slay ecu-sim`) before you run the test suite, because the gate test needs the bus free.
+
 ## Two QNX nodes
 
 Two QEMU targets, each with its own `ctucan_pci` board, both started with `scripts/qemu-can.sh` on the same host `vcan0`, make two nodes: each QEMU bridges its own CAN bus to `vcan0`, and the host kernel passes every frame to the other QEMU and to `candump`. There is no arbitration, acknowledgement or bit timing between them, and any timing is QEMU timing.
@@ -238,6 +242,8 @@ Two QEMU targets, each with its own `ctucan_pci` board, both started with `scrip
 # node 2: the tester       /tmp/canfd-test tester /dev/can1/rx0 /dev/can1/tx1 30
 # host:   the observer     candump -t d -x vcan0
 ```
+
+Stop `ecu-sim` on node 1 (`slay ecu-sim`) before you run the test suite, because the gate test needs the bus free.
 
 The tester's counts (telemetry frames, echo round trips, diagnostic requests) are in [docs/TESTS.md](docs/TESTS.md).
 
@@ -270,7 +276,7 @@ What the tests cover, with the counts: [docs/TESTS.md](docs/TESTS.md). They chec
 
 ## Codelab
 
-`codelab/qnx-canfd-qemu.md` is a QNX codelab in claat Markdown: host vcan, QEMU with `ctucan_pci`, building and starting the driver, first frames, ecu-sim and a diagnostic request, a kill and restart under the supervisor, and two nodes. `codelab/DRYRUN.md` records nine runs of it from the top; the last one needed no change to the text.
+`codelab/qnx-canfd-qemu.md` is a QNX codelab in claat Markdown: host vcan, QEMU with `ctucan_pci`, building and starting the driver, first frames, ecu-sim and a diagnostic request, a kill and restart under the supervisor, and two nodes. `codelab/DRYRUN.md` records nine runs of an earlier version of it from the top, on 3 and 4 November 2026; the last one needed no change to the text of that version.
 
 ## Licence
 
