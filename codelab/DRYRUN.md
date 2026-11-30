@@ -79,6 +79,6 @@ Every block as written, every Check held but the last: the new check printed bot
 | 10 Second node | node 2 built, started, driver up; tester `PASS`: 1095 telemetry frames, seq 2644..3738, missing 0, out of order 0, bad CRC 0; echo 1000 sent, 1000 answered; diagnostics 10 of 10. Terminal 2 got 2000 frames, all `TX B` and `[64]` |
 | 11 Clean up | both targets stopped, workspace removed; the check printed nothing |
 
-Verdict: every command ran as written, every Check held, and this pass needed no change to the text.Target timings omitted. Run the example locally for full output.
+Verdict: every command ran as written, every Check held, and this pass needed no change to the text. Target timings omitted. Run the example locally for full output.
 
 The durations in the text (44 minutes in all) are our estimate for a reader who types the commands and reads the explanations.
