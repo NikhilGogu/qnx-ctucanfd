@@ -22,6 +22,8 @@ You will kill a CAN driver with SIGKILL while a simulated ECU (electronic contro
 
 Then you write a CAN program of your own in C, kill the driver under it, and see the same process answer before and after the crash.
 
+A plain screen recording shows these steps on two QNX 8.0 guests: [youtu.be/n4gpht0NUUA](https://youtu.be/n4gpht0NUUA). This lab was walked end to end on a second machine on 30 Nov 2026, with the commit that it checks out below, and all 13 checks held ([run record](https://github.com/NikhilGogu/qnx-ctucanfd/blob/main/docs/runs/2026-11-30-second-machine.md)).
+
 You need no CAN hardware. QEMU emulates `ctucan_pci`, a PCI board with the CTU CAN FD core, an open source CAN FD controller (CAN FD frames carry up to 64 data bytes; classic CAN stops at 8). You boot QNX OS 8.0 in QEMU with that board, run **dev-can-ctucanfd**, a QNX driver for the core built on the QNX CAN Driver Development Kit (libcan), and connect the emulated bus to SocketCAN on Linux, so the usual Linux CAN tools can send and watch frames.
 
 The setup is one QNX target, plus an optional second one on the right:
@@ -128,7 +130,7 @@ Now clone the driver, check out the commit this codelab was tested with, and bui
 cd $LAB
 git clone https://github.com/NikhilGogu/qnx-ctucanfd.git
 cd qnx-ctucanfd
-git checkout -q 7502c47df99c3d9a6644d663f3686dd23ac0ef19
+git checkout -q 3d86671b82062c43e098befba0e6084a6ad63a28
 make
 ls build/x86_64
 ```
@@ -698,7 +700,7 @@ int main(void)
 EOF
 ```
 
-The same program is on the `main` branch of the repository as `codelab/my-node.c`. The commit you checked out above does not have it. `open_both()` opens the two devices, and tries again every 10 ms while no driver answers. The main loop blocks in `CAN_DEVCTL_READ_CANMSG_EXT` until a frame arrives. When the driver dies, that `devctl()` returns an error, so the program closes both devices and calls `open_both()` again. To stay short, the program treats every failed `devctl()` as a lost driver; real code would check `errno` and report errors that a restart cannot fix.
+The same program is in the repository as `codelab/my-node.c`, in the commit you checked out above. `open_both()` opens the two devices, and tries again every 10 ms while no driver answers. The main loop blocks in `CAN_DEVCTL_READ_CANMSG_EXT` until a frame arrives. When the driver dies, that `devctl()` returns an error, so the program closes both devices and calls `open_both()` again. To stay short, the program treats every failed `devctl()` as a lost driver; real code would check `errno` and report errors that a restart cannot fix.
 
 Build it with the SDP's compiler, copy it to node 1 and start it there in the background:
 
