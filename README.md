@@ -29,6 +29,7 @@ The codelab's source is in [codelab/](codelab/qnx-canfd-qemu.md), and [codelab/D
 - A native libcan driver for the CTU CAN FD controller on QNX 8.0, with devices that stock QNX tools such as `canctl` can use.
 - Recovery is a plain process restart. The kernel, the clients and the shell keep running while `ctucan-supervisor` starts the driver again, and `ecu-sim` reopens its devices and goes on. `kill_storm` sends 60 SIGKILLs under load, and it passed in 3 of 3 rounds ([docs/TESTS.md](docs/TESTS.md)).
 - QEMU's model never produces bus errors or bus-off. A fault-injection build replays them, so the error and bus-off paths are tested ([docs/DESIGN.md](docs/DESIGN.md), section 8).
+- The driver work found a bug in QEMU's own model of the controller: a ready buffer with priority 0 was never sent. The fix is merged in QEMU ([commit d639f909](https://github.com/qemu/qemu/commit/d639f909a00ef9ca1fd367854149158e46fdad22)). Pavel Pisa, who maintains the CAN code in QEMU, suggested the fix and tested it. The driver does not depend on the fix: it rotates the priorities 7 down to 4 ([docs/DESIGN.md](docs/DESIGN.md), section 5).
 - On the host, an order test (`test_txw_orders`) walks 311,040 sequences of TX wait events and checks the invariants after each event. On the QNX target, the fault-injection test `fi_tx_order_fixed` is a negative control: with the first version's fixed buffer priorities the order breaks 996 times in 1000 frames.
 - Two host tests count sleeps and lost frames in libcan's callbacks. They fail on the earlier driver and pass on this code.
 
