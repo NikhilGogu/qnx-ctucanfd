@@ -151,6 +151,23 @@ The build produced seven programs:
 
 Check: `ls build/x86_64` lists the seven programs.
 
+Optional: run the driver's host tests. They build the driver, its register layer and three of the tools with your Linux C compiler, against a fake CAN core and a fake libcan, so they need no QNX target and no QNX SDP. If you have no C compiler yet, install one with `sudo apt install gcc`.
+
+```bash
+make -C tests/host run
+```
+
+```text
+...
+test_dlc_timing: 1293 checks, 0 failed
+test_frames: 5083 checks, 0 failed
+...
+test_ecu_sim: 22 checks, 0 failed
+...
+```
+
+Each of the 14 test programs prints one line, and each line ends with `0 failed`.
+
 ---
 
 ## Create the virtual CAN bus
@@ -257,6 +274,15 @@ tx1
 ```
 
 The driver attached to the PCI board, reset core 0, set it up for CAN FD (500 kbit/s nominal, 2 Mbit/s data phase with bit rate switch) and registered two devices: `/dev/can1/rx0` for receiving and `/dev/can1/tx1` for sending. Then it left your shell and kept running in the background. QEMU accepts the bit timing registers but does not model bit timing, so the rates matter only on real hardware.
+
+The driver made these QNX calls, in the order of `main()` in `src/dev-can-ctucanfd.c`. Before them, it forked its timer helper, which you meet below. The reset and the CAN FD set-up are register writes through the mapping of step 3.
+
+1. `ThreadCtl(_NTO_TCTL_IO_LEVEL, ...)`: I/O privileges, which PCI configuration access needs.
+2. `pci_device_find()` and `pci_device_attach()`: the QNX PCI server finds the board by its vendor and device ID and attaches it to this process alone.
+3. `pci_device_read_ba()` and `mmap_device_memory()`: the board's address ranges, then the core's registers mapped into the driver's address space.
+4. `can_resmgr_init()`, then `can_resmgr_init_device()` and `can_resmgr_create_device()` for each device: libcan's resource manager and the paths `/dev/can1/rx0` and `/dev/can1/tx1`.
+5. `can_resmgr_attach_intr()`: the interrupt, delivered as a pulse (the `PULSE` in `pidin` below).
+6. `can_resmgr_start()`: libcan's loop, which serves clients and interrupt pulses until the driver gets `SIGTERM`.
 
 Look at the driver's processes and threads:
 
