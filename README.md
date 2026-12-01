@@ -6,6 +6,14 @@ QNX OS 8.0 | target: x86_64 in QEMU 6.2, board `ctucan_pci` (aarch64le compiles 
 
 Test a QNX CAN FD program without a CAN board. `dev-can-ctucanfd` is a native QNX 8.0 driver for the CTU CAN FD controller that QEMU emulates as the PCI board `ctucan_pci`. It is built on the QNX CAN DDK (`libcan`) and gives QNX programs the usual libcan devices, `/dev/can1/rx0` and `/dev/can1/tx1`, with 64-byte CAN FD payloads. QEMU bridges the virtual CAN bus to SocketCAN on the Linux host, so `candump` and `cansend` there see and send the frames.
 
+- A resource manager on the CAN DDK (`libcan`): `devices_init()` in `src/dev-can-ctucanfd.c` creates `/dev/can1/rx0` and `/dev/can1/tx1` with `can_resmgr_create_device()`.
+- Interrupts delivered as pulses: `attach_irq()` ties the IRQ to a pulse code with `can_resmgr_attach_intr()`, `cb_event()` serves each pulse, and `finish_pulse()` ends it with one `InterruptUnmask()` (same file). `pidin irqs` lists the vector with the event `PULSE` ([codelab/DRYRUN.md](codelab/DRYRUN.md), step 6).
+- Restarted as an ordinary process: `ctucan-supervisor` asks for process-death pulses with `procmgr_event_notify()` and starts a new driver with `posix_spawn()` (`main()` in `tools/ctucan-supervisor.c`). The clients reopen their devices and go on. `restart_under_load` and `kill_storm` test it ([docs/TESTS.md](docs/TESTS.md)).
+- A fix in QEMU from this work: QEMU's model of the controller never sent a ready buffer with priority 0. The fix is merged in QEMU master ([commit d639f909](https://github.com/qemu/qemu/commit/d639f909a00ef9ca1fd367854149158e46fdad22), 30 Nov 2026). Pavel Pisa, one of the maintainers of QEMU's CAN code, suggested the fix and tested it. The driver does not depend on it: `ctucan_hw_tx_prio()` in `src/ctucanfd_hw.c` rotates the priorities 7 down to 4 ([docs/DESIGN.md](docs/DESIGN.md), section 5).
+- Without QNX: `make -C tests/host run` builds and runs the 14 host test programs, with the driver on a fake core and a fake libcan.
+
+Why QNX: a driver is a process like any other, so a crashed driver is replaced by a new process while the rest of the system keeps running.
+
 Kill the driver and `ctucan-supervisor` starts a new one. In the codelab one `my-node` program answers `01 11` before the kill and `02 22` after it: the count goes from 1 to 2, so the same process answered both, and it reopened its devices when the driver came back. `ecu-sim`, the simulated ECU, does the same. In `restart_under_load` the driver was killed three times under load and telemetry resumed each time. Frames in the dead driver's queues are lost.
 
 It is for developers who write CAN or CAN FD software for QNX and want to run and test it with no CAN board, on a workstation or a CI runner.
@@ -29,7 +37,6 @@ The codelab's source is in [codelab/](codelab/qnx-canfd-qemu.md), and [codelab/D
 - A native libcan driver for the CTU CAN FD controller on QNX 8.0, with devices that stock QNX tools such as `canctl` can use.
 - Recovery is a plain process restart. The kernel, the clients and the shell keep running while `ctucan-supervisor` starts the driver again, and `ecu-sim` reopens its devices and goes on. `kill_storm` sends 60 SIGKILLs under load, and it passed in 3 of 3 rounds ([docs/TESTS.md](docs/TESTS.md)).
 - QEMU's model never produces bus errors or bus-off. A fault-injection build replays them, so the error and bus-off paths are tested ([docs/DESIGN.md](docs/DESIGN.md), section 8).
-- The driver work found a bug in QEMU's own model of the controller: a ready buffer with priority 0 was never sent. The fix is merged in QEMU ([commit d639f909](https://github.com/qemu/qemu/commit/d639f909a00ef9ca1fd367854149158e46fdad22)). Pavel Pisa, who maintains the CAN code in QEMU, suggested the fix and tested it. The driver does not depend on the fix: it rotates the priorities 7 down to 4 ([docs/DESIGN.md](docs/DESIGN.md), section 5).
 - On the host, an order test (`test_txw_orders`) walks 311,040 sequences of TX wait events and checks the invariants after each event. On the QNX target, the fault-injection test `fi_tx_order_fixed` is a negative control: with the first version's fixed buffer priorities the order breaks 996 times in 1000 frames.
 - Two host tests count sleeps and lost frames in libcan's callbacks. They fail on the earlier driver and pass on this code.
 
