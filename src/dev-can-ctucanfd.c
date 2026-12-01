@@ -1440,7 +1440,7 @@ static int pci_count_cores(drv_t *d, const pci_ba_t *bar0)
         fprintf(stderr, DRV_NAME ": mmap BAR0: %s\n", strerror(errno));
         return errno;
     }
-    uint32_t id = *(volatile uint32_t *)((volatile uint8_t *)p + CTUCAN_BAR0_ID);
+    uint32_t id = ctucan_mmio_rd32((volatile uint8_t *)p + CTUCAN_BAR0_ID);
     munmap_device_memory(p, 0x1000);
     d->ncores = CTUCAN_BAR0_CORES(id);
     if (d->core >= d->ncores) {

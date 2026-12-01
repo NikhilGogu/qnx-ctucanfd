@@ -33,9 +33,20 @@
 
 #define CTUCAN_DEVICE_ID    0xcafdu
 
+/* One plain LDR on aarch64: KVM cannot emulate a trapped MMIO load that the
+ * compiler turned into a writeback form (see ctucan_mmio_rd32() in
+ * src/ctucanfd_hw.h). */
 static uint32_t rd32(volatile uint8_t *base, uint32_t off)
 {
+#if defined(__aarch64__)
+    uint32_t val;
+    volatile uint8_t *addr = base + off;
+
+    __asm__ volatile ("ldr %w0, [%1]" : "=r" (val) : "r" (addr) : "memory");
+    return val;
+#else
     return *(volatile uint32_t *)(base + off);
+#endif
 }
 
 int main(void)

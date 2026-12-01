@@ -44,14 +44,44 @@ typedef struct {
     bool fdf, brs, esi;
 } ctucan_flags_t;
 
+/*
+ * 32-bit MMIO accessors. A guest under KVM on ARM traps every access to an
+ * emulated device, and KVM can complete it only when the CPU reports a
+ * decoded syndrome (ESR_EL2.ISV). A load or store with base register
+ * writeback (pre- or post-indexed) has none, and a plain volatile access may
+ * be compiled into one. Without a syndrome the access cannot be emulated
+ * (KVM_EXIT_ARM_NISV). On aarch64, issue exactly one LDR or STR with a plain
+ * base register, as Linux's __raw_readl() and __raw_writel() do.
+ */
+static inline uint32_t ctucan_mmio_rd32(const volatile void *addr)
+{
+#if defined(__aarch64__)
+    uint32_t val;
+
+    __asm__ volatile ("ldr %w0, [%1]" : "=r" (val) : "r" (addr) : "memory");
+    return val;
+#else
+    return *(const volatile uint32_t *)addr;
+#endif
+}
+
+static inline void ctucan_mmio_wr32(volatile void *addr, uint32_t val)
+{
+#if defined(__aarch64__)
+    __asm__ volatile ("str %w0, [%1]" : : "r" (val), "r" (addr) : "memory");
+#else
+    *(volatile uint32_t *)addr = val;
+#endif
+}
+
 static inline uint32_t ctucan_raw_rd(const ctucan_hw_t *hw, uint32_t off)
 {
-    return *(volatile uint32_t *)(hw->base + off);
+    return ctucan_mmio_rd32(hw->base + off);
 }
 
 static inline void ctucan_raw_wr(const ctucan_hw_t *hw, uint32_t off, uint32_t val)
 {
-    *(volatile uint32_t *)(hw->base + off) = val;
+    ctucan_mmio_wr32(hw->base + off, val);
 }
 
 /* The fault injector and the host unit tests (tests/host) supply these two. */
