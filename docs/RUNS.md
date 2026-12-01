@@ -2,6 +2,14 @@
 
 Each run of the driver and its tests on QNX that has a record in this repository, newest first. Counts only.
 
+## 1 Dec 2026: main at the merge of #18
+
+- Commit: `3849457`, the merge of pull request #18
+- Machine: the second machine, as below; two fresh QNX 8.0.0 x86_64 guests, 2 CPUs and 1 GB each
+- Commands: the README's Quickstart and "Two QNX nodes"; `scripts/test-suite.sh tc vcan0 tc2` with `JUNIT`; `make -C tests/host run`
+- Counts: build 7 programs, 0 warnings; 44 PASS, 0 FAIL; two nodes: 3,095 telemetry frames clean, 3,000 of 3,000 echoes and 30 of 30 diag requests, before and after a SIGKILL of the driver; host tests: 14 programs, 0 failed
+- Record: [runs/2026-12-01-merge-18.md](runs/2026-12-01-merge-18.md)
+
 ## 30 Nov 2026, evening: codelab with the pin at 3d86671; kill and restart on record
 
 - Commit: the codelab text of `fb26d1f`, with its `git checkout` line changed to `3d86671`
