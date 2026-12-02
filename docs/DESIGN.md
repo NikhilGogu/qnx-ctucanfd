@@ -261,7 +261,7 @@ The codelab (`codelab/qnx-canfd-qemu.md`) walks through the same setup by hand.
 - Tested in QEMU 6.2 only. QEMU has no bit timing, error counters, fault confinement or bus timing.
 - By default no retransmission limit is set, so a frame nobody acknowledges is retransmitted until it is aborted, and each attempt raises a bus error interrupt on libcan's thread. `-R` sets a limit and `-E` turns the bus error interrupt off; neither has been seen to work on a bus (section 8).
 - The error and bus-off paths are tested only through the fault injector, which plays scripted register sequences to the driver (section 8).
-- The driver compiles and links for aarch64le; it has not run on ARM, and register access ordering and posted-write completion on ARM have not been reviewed beyond the INT_ENA read-back before each unmask (section 3.2).
+- The driver compiles and links for aarch64le. Our own runs are all x86_64; one user outside the team ran it in an aarch64le guest under KVM (pull request #18). On aarch64 each register access is one `ldr` or `str` with a plain base register, which KVM can emulate (`ctucan_mmio_rd32()` and `ctucan_mmio_wr32()` in src/ctucanfd_hw.h). Register access ordering and posted-write completion on ARM have not been reviewed beyond the INT_ENA read-back before each unmask (section 3.2).
 - One active core per board: both cores of QEMU's board drive one interrupt line, and each core raises or lowers it on its own, so two driver instances on one board can lose interrupts. A second node needs a second board.
 - A shared interrupt line is handled in code (a pulse with nothing pending is counted as `spurious` and unmasked) but not tested: on tc only this driver is attached to IRQ 10 (`pidin irq`).
 - Interrupt pulses are not authenticated. Any process allowed to open `/dev/can1/*` can send a pulse with the interrupt code; with nothing masked the kernel refuses the unmask and the driver counts it, but a pulse that arrives while a real interrupt is pending would make the driver unmask early and the real pulse's unmask then fails (counted). The device permissions are the only guard.
@@ -307,7 +307,7 @@ Each row is a defect found in an earlier version of the driver or its tools, how
 
 Still open:
 
-- ARM register access ordering is not reviewed, and the aarch64le build has not run (section 11).
+- ARM register access ordering is not reviewed, and our own runs are all x86_64; the one ARM run is an outside user's (section 11).
 - Interrupt pulses are not authenticated (section 11); `spoofed_irq_pulse` shows the refused unmask.
 - Devctl latency has no upper bound (sections 3.2, 11).
 - `restart_under_load` failed about one run in five with a fourth telemetry gap over the test's 5 ms limit; the cause was not traced. The slow-TX log lines (section 5) and ecu-sim's overrun lines are there to tell the hypotheses apart (docs/TESTS.md).

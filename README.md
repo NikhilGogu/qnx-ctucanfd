@@ -1,6 +1,6 @@
 # CAN FD for QNX 8.0 in QEMU
 
-QNX OS 8.0 | target: x86_64 in QEMU 6.2, board `ctucan_pci` (aarch64le compiles and links, not run) | toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64`
+QNX OS 8.0 | target: x86_64 in QEMU 6.2, board `ctucan_pci` (aarch64le compiles and links; not run by us, see pull request #18) | toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64`
 
 [![Host checks](https://github.com/NikhilGogu/qnx-ctucanfd/actions/workflows/checks.yml/badge.svg)](https://github.com/NikhilGogu/qnx-ctucanfd/actions/workflows/checks.yml)
 
@@ -126,7 +126,7 @@ An application that uses libcan's devices and devctls can be run and checked aga
 
 The test suite is scripted and exits non-zero if the build, the gate test or any test fails, so it can run unattended on such a machine. `.github/workflows/qemu-e2e.yml` shows how: a self-hosted Linux runner with QNX SDP, KVM and vcan runs the suite by hand from GitHub and gets one JUnit test case per test. `tools/ecu-sim.c` and `canfd-test tester` are the example application and its tester. The workflow is meant for a self-hosted runner; this repository records no run of it on a registered runner.
 
-This is a test fixture path, QEMU only. Production CAN controllers such as FlexCAN and MCAN are out of scope. The driver has not run on ARM or on CTU CAN FD silicon, and QEMU models no bit timing or bus errors, so any timing seen on this setup is QEMU timing.
+This is a test fixture path, QEMU only. Production CAN controllers such as FlexCAN and MCAN are out of scope. Our own runs are all on x86_64 in QEMU. The driver has not run on CTU CAN FD silicon, and QEMU models no bit timing or bus errors, so any timing seen on this setup is QEMU timing.
 
 ## What is in the repository
 
@@ -174,7 +174,7 @@ git clone https://github.com/NikhilGogu/qnx-ctucanfd.git && cd qnx-ctucanfd
 source ~/qnx800/qnxsdp-env.sh
 make                    # build/x86_64/: dev-can-ctucanfd canfd-test ctucan-probe ecu-sim ctucan-supervisor ctucan-hangsrv ctucan-latprobe
 make FI=1               # build/x86_64-fi/: the same with the fault injector compiled in
-make ARCH=aarch64le     # build/aarch64le/: compiles and links; not run
+make ARCH=aarch64le     # build/aarch64le/: compiles and links; our runs are x86_64 only
 ```
 
 The driver links statically against `libcan.a` and needs `-lpci -lsecpol -lslog2`.
@@ -278,7 +278,7 @@ What the tests cover, with the counts: [docs/TESTS.md](docs/TESTS.md). They chec
 - With frames in the TXT buffers, `CAN_DEVCTL_SET_TIMING` replies EOK before the restart runs: the restart waits for those frames, up to a fixed bound, without blocking the driver's thread. Its result shows in `canfd-test xstats` (`restart_pending`, `restart_fail`) and slog2; `canfd-test timing` waits for it and prints it (`docs/DESIGN.md`, section 5).
 - `restart_under_load` sometimes fails on the test host (1 of 5 suite runs, 1 of 12 runs alone) with one telemetry gap over the test's 5 ms limit outside the kills; the cause was not traced, and the test prints diagnostics when it fails. These counts are from the older commit 3dfda81 and from main at that time; `docs/TESTS.md` calls those runs history, not the status of the latest commit, and lists the later runs of full suites by driver commit, all passing.
 - Two nodes are two QEMU virtual machines joined by the host's vcan; no physical CAN bus was used.
-- The aarch64le build compiles and links and has not run.
+- The aarch64le build compiles and links. Our own runs on QNX are all x86_64. A user outside the team ran the driver in a QNX 8.0 aarch64le guest under KVM, found that register access failed there, and contributed the fix (pull request #18).
 - `-R`, `-E`, the INT_ENA read-back before each unmask and the order of the two MODE writes at start-up were checked only as register values, and not as bus behaviour (`docs/DESIGN.md`, sections 2.3, 3.3 and 8).
 - Any client that can open a mailbox can send the controller-wide devctls, whatever its open mode, and libcan does not tell the driver who the caller is (`docs/DESIGN.md`, section 7.1).
 
