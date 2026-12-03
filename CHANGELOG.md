@@ -2,7 +2,7 @@
 
 This file starts with the changes after commit 30fff05; earlier history is in `git log`.
 
-## Unreleased
+## 0.3.0 (3 December 2026)
 
 ### Fixed
 
