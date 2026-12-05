@@ -38,7 +38,7 @@ What the QEMU 6.2 model leaves out or does differently (from reading `hw/net/can
 | No bit timing: BTR and BTR_FD read back `0x00000000` after the driver wrote them | Timing is computed and written for silicon; QEMU ignores it |
 | No error counters, fault confinement, bus errors or bus-off | Error paths cannot be exercised in QEMU (section 8) |
 | A TXT buffer goes ready to TX OK inside the TX_COMMAND write | TX completion interrupt is pending before the write returns |
-| A ready buffer with priority 0 is never sent; all ready buffers are sent inside one TX_COMMAND write, highest priority first | Rotating priorities 7 down to 4 (section 5) |
+| A ready buffer with priority 0 is never sent (fixed in QEMU master by commit d639f909, not yet in a QEMU release); all ready buffers are sent inside one TX_COMMAND write, highest priority first | Rotating priorities 7 down to 4 (section 5) |
 | Interrupt output is INT_STAT AND INT_ENA; INT_MASK only stops new bits latching (also datasheet 2.12) | The output is switched off with INT_ENA_CLR (section 3) |
 | A remote frame from the host is stored with DLC worth of data words (silicon stores none) | RX accepts both word counts for RTR frames |
 | Disabling the core (SETTINGS.ENA = 0) leaves the TXT buffers as they are; silicon empties them | Restart quiesces TX first, then resets the core |
@@ -223,7 +223,7 @@ Supervisor: HAM is not in the target image or the SDP's target tree, so `tools/c
 
 Clients: ecu-sim reopens its devices every millisecond while the driver is away (section 10a).
 
-Result (`restart_under_load`, `docs/test-results.txt`): supervisor, ecu-sim at a 1 ms period on id 0x2F8, host load of 500 frames/s of 64 bytes into QNX, three `slay -s KILL dev-can-ctucanfd` 2 s apart, `candump -L` on the host. Telemetry resumed after each kill, the driver was ready again each time, and ecu-sim reopened its device each time. Target timings omitted. Run the example locally for full output.
+Result (`restart_under_load`, `docs/test-results.txt`): supervisor, ecu-sim at a 1 ms period on id 0x2F8, host load of 500 frames/s of 64 bytes into QNX, three `slay -s KILL dev-can-ctucanfd` 2 s apart, `candump -L` on the host. Telemetry resumed after each kill, the driver was ready again each time, and ecu-sim reopened its device each time. Frames in flight or queued in the killed driver can be lost; the test checks that telemetry resumes, not that no frame is lost. Target timings omitted. Run the example locally for full output.
 
 Result with ecu-sim's default 10 ms period (codelab step 9, `codelab/DRYRUN.md`): supervisor, telemetry on id 0x18F, no other traffic, one `slay -s KILL dev-can-ctucanfd`, `candump -L` on the host. Telemetry resumed, with the one frame due while no driver ran skipped.
 
@@ -274,6 +274,7 @@ The codelab (`codelab/qnx-canfd-qemu.md`) walks through the same setup by hand.
 - Any client that can open any mailbox can restart the controller (`SET_TIMING`), move the time base (`SET_TIMESTAMP`) and end a held bus-off (`CTUCAN_DEVCTL_RECOVER`); libcan gives the driver no caller identity, and the open mode does not limit devctls, so the node mode and group are the only guard (section 7.1).
 - A restart inside an interrupt pulse can leave RX readers blocked. The restart drains the FIFO into the mailbox queues and the reset clears RBNEI, so if more reader returns are due than the report budget of 64, the driver waits for an interrupt that does not come, and the readers beyond the budget stay blocked until the next frame arrives. A host test with the budget set to 1 reproduces it; the QNX tests do not reach it.
 - Devctl latency has no upper bound: a sustained interrupt load at a priority above the clients' can delay them (section 3.2).
+- A driver restart is not lossless: frames in flight or queued in the killed driver can be lost (section 9).
 
 ## 12. Defects found and fixed
 
